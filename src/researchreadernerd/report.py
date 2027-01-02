@@ -9,7 +9,24 @@ from .schema import Benchmark, PaperAnalysis
 
 def _cell(text: str) -> str:
     """Make text safe inside a Markdown table cell."""
-    return " ".join(text.split()).replace("|", "\\|")
+    # Backslashes first: an original "\|" must not become "\\|", which Markdown
+    # reads as a literal backslash followed by the end of the cell.
+    return " ".join(text.split()).replace("\\", "\\\\").replace("|", "\\|")
+
+
+def _link(title: str, url: str) -> str:
+    """A Markdown link that survives brackets in the title and parentheses in the URL.
+
+    DOI URLs can contain parentheses, which would end a plain "(url)" destination
+    early; the angle-bracket form keeps them. Whitespace and angle brackets in the
+    URL are percent-encoded, as neither can appear in that form as printed.
+    """
+    text = " ".join(title.split()).replace("\\", "\\\\").replace("[", "\\[").replace("]", "\\]")
+    dest = "".join(
+        "%20" if char.isspace() else {"<": "%3C", ">": "%3E", "\\": "%5C"}.get(char, char)
+        for char in url.strip()
+    )
+    return f"[{text}](<{dest}>)"
 
 
 def render_report(
@@ -99,7 +116,7 @@ def _consider_section(c) -> list[str]:
             for e in sug.evidence:
                 lines.append(f"    - {e}")
             for link in sug.links:
-                lines.append(f"    - [{link.title}]({link.url})")
+                lines.append(f"    - {_link(link.title, link.url)}")
         lines.append("")
     else:
         lines += ["No suggestions this time.", ""]
@@ -109,8 +126,8 @@ def _consider_section(c) -> list[str]:
         if u.source is None:
             lines.append(f"- **{u.benchmark}**: source paper not found in OpenAlex.")
             continue
-        lines.append(f"- **{u.benchmark}**, cited to [{u.source.title}]({u.source.url}). Most-cited papers citing it:")
-        lines += [f"    - [{p.title}]({p.url})" for p in u.papers[:10]]
+        lines.append(f"- **{u.benchmark}**, cited to {_link(u.source.title, u.source.url)}. Most-cited papers citing it:")
+        lines += [f"    - {_link(p.title, p.url)}" for p in u.papers[:10]]
     lines.append("")
 
     lines += [
